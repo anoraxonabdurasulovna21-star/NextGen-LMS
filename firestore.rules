@@ -1,0 +1,460 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.firebase.sign_in_provider != 'anonymous' &&
+        request.auth.token.email == 'anoraxonabdurasulovna21@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isKoreanMarjona() {
+      return isSignedIn() &&
+        request.auth.token.firebase.sign_in_provider != 'anonymous' &&
+        request.auth.token.email == 'abdurasulovamarjona822@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isKoreanSeedCourse(courseId) {
+      return courseId == 'course-korean-zero-to-hero';
+    }
+
+    function isKoreanSeedTest(testId) {
+      return testId in ['quiz-kr-hangul', 'quiz-kr-grammar'];
+    }
+
+    function isKoreanSeedAssignment(assignmentId) {
+      return assignmentId in ['assign-kr-hangul', 'assign-kr-intro', 'assign-kr-daily'];
+    }
+
+    function isEnglishCenterSeedCourse(courseId) {
+      return courseId in [
+        'eng-a1-starter',
+        'eng-a2-elementary',
+        'eng-b1-intermediate',
+        'eng-b1plus-intermediate-plus',
+        'eng-b2-upper',
+        'eng-c1-advanced'
+      ];
+    }
+
+    function isMarjonaUser() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['teacher', 'admin'] &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.displayName is string &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.displayName.matches('.*[Mm]arjona.*');
+    }
+
+    function isEnrollmentCourseTeacher(courseId) {
+      return (
+        (exists(/databases/$(database)/documents/courses/$(courseId)) &&
+         get(/databases/$(database)/documents/courses/$(courseId)).data.teacherId == request.auth.uid) ||
+        (isKoreanMarjona() && isKoreanSeedCourse(courseId)) ||
+        (exists(/databases/$(database)/documents/englishCourses/$(courseId)) &&
+         get(/databases/$(database)/documents/englishCourses/$(courseId)).data.teacherId == request.auth.uid) ||
+        (isMarjonaUser() && isEnglishCenterSeedCourse(courseId))
+      );
+    }
+
+    // Admins Collection (Strictly restricted to platform creator)
+    match /admins/{adminId} {
+      allow read: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Users Collection
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin() || exists(/databases/$(database)/documents/users/$(request.auth.uid)));
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(userId) && (
+        isAdmin() ||
+        (incoming().role != 'admin' && (request.auth.uid == userId || incoming().role == 'student'))
+      );
+      allow update: if isSignedIn() && (
+        isAdmin() ||
+        (incoming().role != 'admin' && (request.auth.uid == userId || incoming().role == 'student'))
+      );
+      allow delete: if isAdmin() || (isSignedIn() && request.auth.uid == userId);
+    }
+
+    // Courses Collection
+    match /courses/{courseId} {
+      allow read: if true; // Courses can be browsed publicly or by learners
+      allow create: if isSignedIn() && isValidId(courseId) && (
+        isAdmin() ||
+        incoming().teacherId == request.auth.uid ||
+        (isKoreanMarjona() && isKoreanSeedCourse(courseId))
+      );
+      allow update: if isSignedIn() && isValidId(courseId) && (
+        isAdmin() ||
+        existing().teacherId == request.auth.uid ||
+        (isKoreanMarjona() && isKoreanSeedCourse(courseId)) ||
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['enrolledCount']) &&
+          incoming().enrolledCount is number &&
+          incoming().enrolledCount >= 0 &&
+          incoming().enrolledCount <= 100000
+        )
+      );
+      allow delete: if isSignedIn() && isValidId(courseId) && (
+        isAdmin() ||
+        existing().teacherId == request.auth.uid ||
+        (isKoreanMarjona() && isKoreanSeedCourse(courseId))
+      );
+    }
+
+    // Enrollments Collection
+    match /enrollments/{enrollmentId} {
+      allow get: if isSignedIn() && (
+        existing().studentId == request.auth.uid ||
+        isAdmin() ||
+        (resource != null && isEnrollmentCourseTeacher(existing().courseId))
+      );
+      allow list: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
+      allow delete: if isAdmin() || (
+        isSignedIn() && (
+          existing().studentId == request.auth.uid ||
+          isEnrollmentCourseTeacher(existing().courseId)
+        )
+      );
+    }
+
+    // Invitations Collection
+    match /invitations/{invitationId} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
+      allow delete: if isSignedIn() && (
+        isAdmin() ||
+        existing().teacherId == request.auth.uid ||
+        isEnrollmentCourseTeacher(existing().courseId)
+      );
+    }
+
+    // Assignments Collection
+    match /assignments/{assignmentId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(assignmentId) && (
+        isAdmin() ||
+        incoming().teacherId == request.auth.uid ||
+        (isKoreanMarjona() && isKoreanSeedAssignment(assignmentId))
+      );
+      allow update, delete: if isSignedIn() && isValidId(assignmentId) && (
+        isAdmin() ||
+        existing().teacherId == request.auth.uid ||
+        (isKoreanMarjona() && isKoreanSeedAssignment(assignmentId))
+      );
+    }
+
+    // Submissions Collection
+    match /submissions/{submissionId} {
+      allow get: if isSignedIn() && (
+        existing().studentId == request.auth.uid ||
+        isAdmin() ||
+        get(/databases/$(database)/documents/courses/$(existing().courseId)).data.teacherId == request.auth.uid
+      );
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && (incoming().studentId == request.auth.uid || isAdmin());
+      allow update: if isSignedIn() && (
+        isAdmin() ||
+        existing().studentId == request.auth.uid ||
+        get(/databases/$(database)/documents/courses/$(existing().courseId)).data.teacherId == request.auth.uid
+      );
+      allow delete: if isAdmin() || (isSignedIn() && existing().studentId == request.auth.uid);
+    }
+
+    // Tests Collection
+    match /tests/{testId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(testId) && (
+        isAdmin() ||
+        incoming().teacherId == request.auth.uid ||
+        (isKoreanMarjona() && isKoreanSeedTest(testId))
+      );
+      allow update, delete: if isSignedIn() && isValidId(testId) && (
+        isAdmin() ||
+        existing().teacherId == request.auth.uid ||
+        (isKoreanMarjona() && isKoreanSeedTest(testId))
+      );
+    }
+
+    // Test Attempts Collection
+    match /testAttempts/{attemptId} {
+      allow get: if isSignedIn() && (
+        existing().studentId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && (incoming().studentId == request.auth.uid || isAdmin());
+      allow update, delete: if isAdmin();
+    }
+
+    // Game Sessions Collection
+    match /gameSessions/{sessionId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && incoming().studentId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // Chats Collection
+    match /chats/{chatId} {
+      allow get: if isSignedIn() && (
+        request.auth.uid in existing().participants ||
+        isAdmin()
+      );
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && (
+        request.auth.uid in incoming().participants ||
+        isAdmin()
+      );
+      allow update: if isSignedIn() && (
+        request.auth.uid in existing().participants ||
+        isAdmin()
+      );
+      allow delete: if isAdmin();
+
+      // Nested Messages
+      match /messages/{messageId} {
+        allow read: if isSignedIn() && (
+          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants ||
+          isAdmin()
+        );
+        allow create: if isSignedIn() && (
+          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants ||
+          isAdmin()
+        );
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // Notifications Collection
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // English Learning Center Courses Collection
+    match /englishCourses/{courseId} {
+      allow read: if true;
+      allow create: if isSignedIn() && isValidId(courseId) && (
+        isAdmin() ||
+        incoming().teacherId == request.auth.uid ||
+        (isMarjonaUser() && isEnglishCenterSeedCourse(courseId))
+      );
+      allow update: if isSignedIn() && isValidId(courseId) && (
+        isAdmin() ||
+        existing().teacherId == request.auth.uid ||
+        (isMarjonaUser() && isEnglishCenterSeedCourse(courseId)) ||
+        (
+          isEnglishCenterSeedCourse(courseId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['enrolledCount']) &&
+          incoming().enrolledCount is number &&
+          incoming().enrolledCount >= 0 &&
+          incoming().enrolledCount <= 10000
+        )
+      );
+      allow delete: if isSignedIn() && isValidId(courseId) && (
+        isAdmin() ||
+        existing().teacherId == request.auth.uid ||
+        (isMarjonaUser() && isEnglishCenterSeedCourse(courseId))
+      );
+    }
+
+    // English Course Join Requests Collection
+    match /courseJoinRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(requestId) && (
+        incoming().studentId == request.auth.uid ||
+        isAdmin()
+      );
+      allow update: if isSignedIn() && isValidId(requestId) && (
+        isAdmin() ||
+        existing().teacherId == request.auth.uid ||
+        (isMarjonaUser() && isEnglishCenterSeedCourse(existing().courseId))
+      );
+      allow delete: if isAdmin() || (
+        isSignedIn() && (
+          existing().teacherId == request.auth.uid ||
+          (isMarjonaUser() && isEnglishCenterSeedCourse(existing().courseId))
+        )
+      );
+    }
+
+    // English Submissions & Teacher Reviews Collection
+    match /englishSubmissions/{submissionId} {
+      allow get: if isSignedIn() && isValidId(submissionId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(submissionId) && (
+        incoming().studentId == request.auth.uid ||
+        isAdmin()
+      );
+      allow update: if isSignedIn() && isValidId(submissionId);
+      allow delete: if isAdmin();
+    }
+
+    // English Student Progress Collection
+    match /englishStudentProgress/{progressId} {
+      allow get: if isSignedIn() && isValidId(progressId);
+      allow list: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidId(progressId) && (
+        incoming().studentId == request.auth.uid ||
+        isAdmin()
+      );
+      allow delete: if isAdmin();
+    }
+
+    // ==========================================
+    // SYNCHRONOUS LEARNING (LIVE CLASSROOMS)
+    // ==========================================
+    function isSessionTeacher(sessionId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/liveSessions/$(sessionId)) &&
+        get(/databases/$(database)/documents/liveSessions/$(sessionId)).data.teacherId == request.auth.uid;
+    }
+
+    function isValidLiveSession(data) {
+      return data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+        data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 32 &&
+        data.courseId is string && data.courseId.size() > 0 && data.courseId.size() <= 128 &&
+        data.teacherId is string && data.teacherId.size() > 0 &&
+        data.status in ['scheduled', 'live', 'ended'] &&
+        data.durationMinutes is number && data.durationMinutes >= 5 && data.durationMinutes <= 600 &&
+        data.allowStudentDraw is bool &&
+        data.allowStudentAudio is bool;
+    }
+
+    match /liveSessions/{sessionId} {
+      allow get: if isSignedIn() && isValidId(sessionId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(sessionId) && (
+        isAdmin() ||
+        incoming().teacherId == request.auth.uid
+      ) && isValidLiveSession(incoming());
+      allow update: if isSignedIn() && isValidId(sessionId) && (
+        isAdmin() ||
+        existing().teacherId == request.auth.uid
+      ) && isValidLiveSession(incoming());
+      allow delete: if isSignedIn() && isValidId(sessionId) && (
+        isAdmin() ||
+        existing().teacherId == request.auth.uid
+      );
+
+      // Presence & Raise-Hand Participants
+      match /participants/{participantId} {
+        allow get: if isSignedIn() && isValidId(participantId) && exists(/databases/$(database)/documents/liveSessions/$(sessionId));
+        allow list: if isSignedIn() && exists(/databases/$(database)/documents/liveSessions/$(sessionId));
+        allow create: if isSignedIn() && isValidId(participantId) &&
+          exists(/databases/$(database)/documents/liveSessions/$(sessionId)) &&
+          (participantId == request.auth.uid || isAdmin()) &&
+          incoming().uid == request.auth.uid;
+        allow update: if isSignedIn() && isValidId(participantId) &&
+          exists(/databases/$(database)/documents/liveSessions/$(sessionId)) &&
+          (participantId == request.auth.uid || isAdmin() || isSessionTeacher(sessionId));
+        allow delete: if isSignedIn() && isValidId(participantId) &&
+          (participantId == request.auth.uid || isAdmin() || isSessionTeacher(sessionId));
+      }
+
+      // Synchronous Classroom Chat
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(messageId) && exists(/databases/$(database)/documents/liveSessions/$(sessionId));
+        allow list: if isSignedIn() && exists(/databases/$(database)/documents/liveSessions/$(sessionId));
+        allow create: if isSignedIn() && isValidId(messageId) &&
+          exists(/databases/$(database)/documents/liveSessions/$(sessionId)) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().text is string && incoming().text.size() > 0 && incoming().text.size() <= 2000;
+        allow update, delete: if isSignedIn() && isValidId(messageId) && (
+          isAdmin() ||
+          isSessionTeacher(sessionId) ||
+          existing().senderId == request.auth.uid
+        );
+      }
+
+      // Live Polls
+      match /polls/{pollId} {
+        allow get: if isSignedIn() && isValidId(pollId) && exists(/databases/$(database)/documents/liveSessions/$(sessionId));
+        allow list: if isSignedIn() && exists(/databases/$(database)/documents/liveSessions/$(sessionId));
+        allow create: if isSignedIn() && isValidId(pollId) && (
+          isAdmin() || isSessionTeacher(sessionId)
+        ) && incoming().question is string && incoming().question.size() > 0 && incoming().question.size() <= 300 &&
+          incoming().options is list && incoming().options.size() >= 2 && incoming().options.size() <= 6;
+        allow update: if isSignedIn() && isValidId(pollId) && (
+          isAdmin() ||
+          isSessionTeacher(sessionId) ||
+          (existing().isOpen == true && incoming().diff(existing()).affectedKeys().hasOnly(['votes']))
+        );
+        allow delete: if isSignedIn() && isValidId(pollId) && (isAdmin() || isSessionTeacher(sessionId));
+      }
+
+      // Collaborative Whiteboard Strokes
+      match /boardStrokes/{strokeId} {
+        allow get: if isSignedIn() && isValidId(strokeId) && exists(/databases/$(database)/documents/liveSessions/$(sessionId));
+        allow list: if isSignedIn() && exists(/databases/$(database)/documents/liveSessions/$(sessionId));
+        allow create: if isSignedIn() && isValidId(strokeId) &&
+          exists(/databases/$(database)/documents/liveSessions/$(sessionId)) &&
+          incoming().authorId == request.auth.uid &&
+          incoming().points is list && incoming().points.size() > 0 && incoming().points.size() <= 1500 &&
+          (
+            isAdmin() ||
+            isSessionTeacher(sessionId) ||
+            get(/databases/$(database)/documents/liveSessions/$(sessionId)).data.allowStudentDraw == true
+          );
+        allow delete: if isSignedIn() && isValidId(strokeId) && (
+          isAdmin() ||
+          isSessionTeacher(sessionId) ||
+          existing().authorId == request.auth.uid
+        );
+      }
+
+      // WebRTC Peer Signaling
+      match /signals/{signalId} {
+        allow get: if isSignedIn() && isValidId(signalId) && (
+          existing().toUid == request.auth.uid ||
+          existing().fromUid == request.auth.uid ||
+          isAdmin() ||
+          isSessionTeacher(sessionId)
+        );
+        allow list: if isSignedIn() && exists(/databases/$(database)/documents/liveSessions/$(sessionId));
+        allow create: if isSignedIn() && isValidId(signalId) &&
+          exists(/databases/$(database)/documents/liveSessions/$(sessionId)) &&
+          incoming().fromUid == request.auth.uid &&
+          incoming().payload is string && incoming().payload.size() <= 32768;
+        allow delete: if isSignedIn() && isValidId(signalId) && (
+          existing().toUid == request.auth.uid ||
+          existing().fromUid == request.auth.uid ||
+          isAdmin() ||
+          isSessionTeacher(sessionId)
+        );
+      }
+    }
+  }
+}

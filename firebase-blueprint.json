@@ -1,0 +1,401 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile with role, status and contact info",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "description": "User email address" },
+        "username": { "type": "string", "description": "Unique username" },
+        "displayName": { "type": "string", "description": "Full display name" },
+        "role": { "type": "string", "enum": ["admin", "teacher", "student"], "description": "System role" },
+        "active": { "type": "boolean", "description": "Account status" },
+        "createdAt": { "type": "string", "description": "ISO timestamp of account creation" },
+        "avatarUrl": { "type": "string", "description": "Profile picture URL" },
+        "bio": { "type": "string", "description": "Short bio" }
+      },
+      "required": ["uid", "email", "username", "displayName", "role", "active"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Admin privilege marker document",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Admin UID" },
+        "email": { "type": "string", "description": "Admin email" },
+        "createdAt": { "type": "string", "description": "Granted timestamp" }
+      },
+      "required": ["uid", "email"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "Educational course with modules and lessons",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Course identifier" },
+        "title": { "type": "string", "description": "Course title" },
+        "description": { "type": "string", "description": "Course summary" },
+        "category": { "type": "string", "description": "Subject category" },
+        "level": { "type": "string", "enum": ["beginner", "intermediate", "advanced"], "description": "Difficulty level" },
+        "teacherId": { "type": "string", "description": "Author UID" },
+        "teacherName": { "type": "string", "description": "Teacher display name" },
+        "published": { "type": "boolean", "description": "Visibility status" },
+        "enrolledCount": { "type": "number", "description": "Count of enrolled students" },
+        "coverImage": { "type": "string", "description": "Course thumbnail banner" },
+        "modules": { "type": "array", "description": "Curriculum modules and lessons" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" },
+        "updatedAt": { "type": "string", "description": "Last updated timestamp" }
+      },
+      "required": ["title", "category", "level", "teacherId", "teacherName", "published"]
+    },
+    "Enrollment": {
+      "title": "Enrollment",
+      "description": "Student enrollment in a specific course",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "description": "Student UID" },
+        "studentName": { "type": "string", "description": "Student name" },
+        "courseId": { "type": "string", "description": "Target course ID" },
+        "courseTitle": { "type": "string", "description": "Course title cache" },
+        "progress": { "type": "number", "description": "Completion percentage 0-100" },
+        "completedLessons": { "type": "array", "description": "List of completed lesson IDs" },
+        "enrolledAt": { "type": "string", "description": "Enrollment date" },
+        "lastAccessedAt": { "type": "string", "description": "Last activity date" }
+      },
+      "required": ["studentId", "courseId", "progress"]
+    },
+    "Invitation": {
+      "title": "Invitation",
+      "description": "Course invitation link or email invitation",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "Unique invitation code" },
+        "courseId": { "type": "string", "description": "Course ID" },
+        "courseTitle": { "type": "string", "description": "Course title" },
+        "teacherId": { "type": "string", "description": "Teacher UID" },
+        "recipientEmail": { "type": "string", "description": "Target student email" },
+        "status": { "type": "string", "enum": ["sent", "accepted", "declined", "expired", "cancelled"], "description": "Invitation status" },
+        "expiresAt": { "type": "string", "description": "Expiration date" },
+        "createdAt": { "type": "string", "description": "Created at date" }
+      },
+      "required": ["code", "courseId", "teacherId", "status"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Course homework or practical task",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Task title" },
+        "description": { "type": "string", "description": "Instructions and guidelines" },
+        "courseId": { "type": "string", "description": "Associated course ID" },
+        "courseTitle": { "type": "string", "description": "Course title" },
+        "lessonId": { "type": "string", "description": "Associated lesson ID" },
+        "teacherId": { "type": "string", "description": "Teacher UID" },
+        "maxPoints": { "type": "number", "description": "Max scoring points" },
+        "dueDate": { "type": "string", "description": "Submission deadline" },
+        "rubric": { "type": "string", "description": "Grading criteria" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" }
+      },
+      "required": ["title", "courseId", "teacherId", "maxPoints"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Student homework solution submission",
+      "type": "object",
+      "properties": {
+        "assignmentId": { "type": "string", "description": "Associated task ID" },
+        "courseId": { "type": "string", "description": "Course ID" },
+        "studentId": { "type": "string", "description": "Student UID" },
+        "studentName": { "type": "string", "description": "Student name" },
+        "content": { "type": "string", "description": "Submission text or solution" },
+        "fileUrl": { "type": "string", "description": "Attached file link" },
+        "status": { "type": "string", "enum": ["submitted", "graded", "needs_revision"], "description": "Grading state" },
+        "grade": { "type": "number", "description": "Awarded score" },
+        "feedback": { "type": "string", "description": "Teacher feedback or AI evaluation" },
+        "submittedAt": { "type": "string", "description": "Submission timestamp" },
+        "gradedAt": { "type": "string", "description": "Graded timestamp" }
+      },
+      "required": ["assignmentId", "studentId", "content", "status"]
+    },
+    "Test": {
+      "title": "Test",
+      "description": "Quiz, exam or knowledge assessment",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Assessment title" },
+        "description": { "type": "string", "description": "Assessment description" },
+        "courseId": { "type": "string", "description": "Course ID" },
+        "lessonId": { "type": "string", "description": "Lesson ID" },
+        "teacherId": { "type": "string", "description": "Creator UID" },
+        "timeLimitMinutes": { "type": "number", "description": "Time limit in minutes, 0 for untimed" },
+        "passingScore": { "type": "number", "description": "Minimum passing percentage" },
+        "maxAttempts": { "type": "number", "description": "Allowed attempts" },
+        "questions": { "type": "array", "description": "List of question objects" },
+        "createdAt": { "type": "string", "description": "Creation date" }
+      },
+      "required": ["title", "teacherId", "passingScore", "questions"]
+    },
+    "TestAttempt": {
+      "title": "TestAttempt",
+      "description": "Student quiz attempt result",
+      "type": "object",
+      "properties": {
+        "testId": { "type": "string", "description": "Test ID" },
+        "testTitle": { "type": "string", "description": "Test title" },
+        "courseId": { "type": "string", "description": "Course ID" },
+        "studentId": { "type": "string", "description": "Student UID" },
+        "studentName": { "type": "string", "description": "Student name" },
+        "score": { "type": "number", "description": "Earned score" },
+        "maxScore": { "type": "number", "description": "Max possible score" },
+        "percentage": { "type": "number", "description": "Percentage score" },
+        "passed": { "type": "boolean", "description": "Passing status" },
+        "timeSpentSeconds": { "type": "number", "description": "Time spent in seconds" },
+        "answers": { "type": "object", "description": "Given answers mapping" },
+        "completedAt": { "type": "string", "description": "Completion timestamp" }
+      },
+      "required": ["testId", "studentId", "score", "percentage", "passed"]
+    },
+    "GameSession": {
+      "title": "GameSession",
+      "description": "Educational game play session record",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "description": "Player student UID" },
+        "studentName": { "type": "string", "description": "Student name" },
+        "gameType": { "type": "string", "description": "Type of interactive educational game" },
+        "courseCategory": { "type": "string", "description": "Topic or category" },
+        "score": { "type": "number", "description": "Score achieved" },
+        "xpEarned": { "type": "number", "description": "XP earned" },
+        "accuracy": { "type": "number", "description": "Accuracy percentage" },
+        "completedAt": { "type": "string", "description": "Timestamp" }
+      },
+      "required": ["studentId", "gameType", "score", "xpEarned"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "Direct communication channel between teacher and student",
+      "type": "object",
+      "properties": {
+        "participants": { "type": "array", "description": "UIDs of participants" },
+        "participantNames": { "type": "object", "description": "Names mapped by UID" },
+        "lastMessage": { "type": "string", "description": "Snippet of last message" },
+        "lastMessageAt": { "type": "string", "description": "Timestamp of last message" },
+        "unreadBy": { "type": "array", "description": "UIDs with unread messages" }
+      },
+      "required": ["participants", "lastMessage"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Message item in a chat channel",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "description": "Sender UID" },
+        "senderName": { "type": "string", "description": "Sender name" },
+        "text": { "type": "string", "description": "Message content" },
+        "createdAt": { "type": "string", "description": "Timestamp" }
+      },
+      "required": ["senderId", "text", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app system notification",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Target recipient UID" },
+        "title": { "type": "string", "description": "Notification title" },
+        "message": { "type": "string", "description": "Notification body" },
+        "type": { "type": "string", "enum": ["course", "assignment", "test", "chat", "live", "system"], "description": "Notification type" },
+        "read": { "type": "boolean", "description": "Read status" },
+        "createdAt": { "type": "string", "description": "Timestamp" },
+        "link": { "type": "string", "description": "Target action URL" },
+        "sessionId": { "type": "string", "description": "Related live session ID" },
+        "roomCode": { "type": "string", "description": "Related live session room code" },
+        "courseId": { "type": "string", "description": "Related course ID" },
+        "teacherName": { "type": "string", "description": "Sender teacher name" }
+      },
+      "required": ["userId", "title", "message", "read"]
+    },
+    "LiveSession": {
+      "title": "LiveSession",
+      "description": "Synchronous live classroom session organized by a teacher",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Session identifier" },
+        "roomCode": { "type": "string", "description": "Short join code e.g. SNX-4821" },
+        "title": { "type": "string", "description": "Live lesson topic" },
+        "description": { "type": "string", "description": "Lesson overview" },
+        "agenda": { "type": "array", "description": "Lesson plan steps" },
+        "courseId": { "type": "string", "description": "Associated course ID" },
+        "courseTitle": { "type": "string", "description": "Associated course title" },
+        "teacherId": { "type": "string", "description": "Host teacher UID" },
+        "teacherName": { "type": "string", "description": "Host teacher display name" },
+        "status": { "type": "string", "enum": ["scheduled", "live", "ended"], "description": "Session lifecycle status" },
+        "sessionType": { "type": "string", "enum": ["lecture", "practice", "qa", "exam_prep"], "description": "Class format" },
+        "scheduledAt": { "type": "string", "description": "Scheduled ISO timestamp" },
+        "durationMinutes": { "type": "number", "description": "Planned duration in minutes" },
+        "startedAt": { "type": "string", "description": "Actual start timestamp" },
+        "endedAt": { "type": "string", "description": "Actual end timestamp" },
+        "externalMeetingUrl": { "type": "string", "description": "Optional Zoom/Meet URL" },
+        "liveNotes": { "type": "string", "description": "Shared real-time classroom notes" },
+        "pinnedMessage": { "type": "string", "description": "Pinned teacher announcement" },
+        "allowStudentDraw": { "type": "boolean", "description": "Whether students can draw on whiteboard" },
+        "allowStudentAudio": { "type": "boolean", "description": "Whether students can unmute audio" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" },
+        "updatedAt": { "type": "string", "description": "Update timestamp" }
+      },
+      "required": ["roomCode", "title", "courseId", "teacherId", "status", "scheduledAt"]
+    },
+    "LiveParticipant": {
+      "title": "LiveParticipant",
+      "description": "Active participant presence and hand-raise state in a live classroom",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "User UID" },
+        "displayName": { "type": "string", "description": "Participant display name" },
+        "role": { "type": "string", "enum": ["admin", "teacher", "student"], "description": "Participant role" },
+        "isOnline": { "type": "boolean", "description": "Online presence flag" },
+        "handRaised": { "type": "boolean", "description": "Raise hand flag" },
+        "micEnabled": { "type": "boolean", "description": "Microphone status" },
+        "camEnabled": { "type": "boolean", "description": "Camera status" },
+        "joinedAt": { "type": "string", "description": "Join timestamp" },
+        "lastSeenAt": { "type": "string", "description": "Heartbeat timestamp" }
+      },
+      "required": ["uid", "displayName", "role", "isOnline"]
+    },
+    "LiveChatMessage": {
+      "title": "LiveChatMessage",
+      "description": "Real-time message inside a live classroom",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "description": "Sender UID" },
+        "senderName": { "type": "string", "description": "Sender display name" },
+        "senderRole": { "type": "string", "enum": ["admin", "teacher", "student"], "description": "Sender role" },
+        "text": { "type": "string", "description": "Message body" },
+        "createdAt": { "type": "string", "description": "Timestamp" }
+      },
+      "required": ["senderId", "senderName", "text", "createdAt"]
+    },
+    "LivePoll": {
+      "title": "LivePoll",
+      "description": "Synchronous comprehension poll in a live classroom",
+      "type": "object",
+      "properties": {
+        "question": { "type": "string", "description": "Poll question" },
+        "options": { "type": "array", "description": "Answer choices" },
+        "votes": { "type": "object", "description": "Map of student UID to chosen option index" },
+        "createdBy": { "type": "string", "description": "Creator UID" },
+        "isOpen": { "type": "boolean", "description": "Voting open status" },
+        "createdAt": { "type": "string", "description": "Timestamp" }
+      },
+      "required": ["question", "options", "createdBy", "isOpen"]
+    },
+    "BoardStroke": {
+      "title": "BoardStroke",
+      "description": "Normalized collaborative whiteboard stroke or annotation",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "description": "Author UID" },
+        "authorName": { "type": "string", "description": "Author name" },
+        "tool": { "type": "string", "description": "Drawing tool type" },
+        "color": { "type": "string", "description": "Stroke color" },
+        "size": { "type": "number", "description": "Stroke thickness" },
+        "points": { "type": "array", "description": "Normalized coordinate points" },
+        "text": { "type": "string", "description": "Optional text label" },
+        "createdAt": { "type": "string", "description": "Timestamp" }
+      },
+      "required": ["authorId", "tool", "color", "points", "createdAt"]
+    },
+    "LiveSignal": {
+      "title": "LiveSignal",
+      "description": "WebRTC peer signaling message",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string", "description": "Sender UID" },
+        "toUid": { "type": "string", "description": "Recipient UID" },
+        "type": { "type": "string", "description": "Signal type" },
+        "payload": { "type": "string", "description": "Serialized SDP/ICE payload" },
+        "createdAt": { "type": "string", "description": "Timestamp" }
+      },
+      "required": ["fromUid", "toUid", "type", "payload", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/admins/{adminId}": {
+      "schema": "Admin",
+      "description": "Admin privilege markers"
+    },
+    "/courses/{courseId}": {
+      "schema": "Course",
+      "description": "Courses with curriculum modules and lessons"
+    },
+    "/enrollments/{enrollmentId}": {
+      "schema": "Enrollment",
+      "description": "Student course enrollment and progress"
+    },
+    "/invitations/{invitationId}": {
+      "schema": "Invitation",
+      "description": "Course invitation links and codes"
+    },
+    "/assignments/{assignmentId}": {
+      "schema": "Assignment",
+      "description": "Homework and practical assignments"
+    },
+    "/submissions/{submissionId}": {
+      "schema": "Submission",
+      "description": "Student homework submissions and grades"
+    },
+    "/tests/{testId}": {
+      "schema": "Test",
+      "description": "Quizzes and assessments"
+    },
+    "/testAttempts/{attemptId}": {
+      "schema": "TestAttempt",
+      "description": "Student test attempts and scores"
+    },
+    "/gameSessions/{sessionId}": {
+      "schema": "GameSession",
+      "description": "Educational game results and XP"
+    },
+    "/chats/{chatId}": {
+      "schema": "Chat",
+      "description": "Chat channels"
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Messages inside chat channels"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "User notifications"
+    },
+    "/liveSessions/{sessionId}": {
+      "schema": "LiveSession",
+      "description": "Synchronous classroom sessions"
+    },
+    "/liveSessions/{sessionId}/participants/{participantId}": {
+      "schema": "LiveParticipant",
+      "description": "Classroom participant presence and hand raise state"
+    },
+    "/liveSessions/{sessionId}/messages/{messageId}": {
+      "schema": "LiveChatMessage",
+      "description": "Real-time classroom chat messages"
+    },
+    "/liveSessions/{sessionId}/polls/{pollId}": {
+      "schema": "LivePoll",
+      "description": "Live classroom polls"
+    },
+    "/liveSessions/{sessionId}/boardStrokes/{strokeId}": {
+      "schema": "BoardStroke",
+      "description": "Collaborative whiteboard strokes"
+    },
+    "/liveSessions/{sessionId}/signals/{signalId}": {
+      "schema": "LiveSignal",
+      "description": "WebRTC peer-to-peer signaling records"
+    }
+  }
+}

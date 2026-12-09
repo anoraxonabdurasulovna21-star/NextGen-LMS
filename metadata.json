@@ -1,0 +1,6 @@
+{
+  "name": "NextGen LMS - AI Ta'lim Platformasi",
+  "description": "To'liq funksional, xavfsiz va ko'p foydalanuvchili EdTech LMS platformasi - kurslar, darslar, testlar, interaktiv o'yinlar, topshiriqlar va AI yordamchisi bilan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
